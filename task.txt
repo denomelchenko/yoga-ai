@@ -1,0 +1,82 @@
+To zadanie jest ostatnie z grupy wstępnych. Przystępujecie Państwo do realizacji projektu trenera. Wykonajcie pewne przymiarki do rozwiązania.
+
+Proszę o przemyślenie i zaproponowanie stosu technologicznego - architektury systemu. Termin dwa tygodnie
+
+Dopuszczacie fakt, że sam algorytm przetwarzania obrazu będzie podlegał licznym zmianom, ale można już coś założyć.
+
+Proszę o obejrzenie filmu - tu jest przykładowe rozwiązanie samego algorytmu dla bicepsów
+
+Odtwórz wideo
+. Potraktujcie to jako tutorial, nie gotowiec.
+Proszę o sprawdzenie konkurencyjnych względem MediaPipe bibliotek: Yolo, cvzone, np. https://www.computervision.zone/courses/personal-ai-trainer/
+Czy robicie architekturę typu Client-Server? Może rozproszoną P2P? A może laptop jest jedynym sprzętem z wejściami z kamer?
+Czy program będzie miał jakąś bazę danych i czy będzie coś pamiętał, np. historię treningów?
+W jaki sposób będziecie wizualizować podsumowanie treningów? Jaka biblioteka?
+Z jakiego GUI będziecie korzystać (np. WWW+JS, Python PyGame, PyQt, TK-Inter, może .NET, Unity)?
+Z jakiego interfejsu głosowego i dźwiękowego będziecie korzystać (Vosk, pyttsx3, SpeechRecognition, PyAudio)?
+Czy będziecie wykorzystywać AR (nakładanie grafiki na wyświetlany obraz z kamery)?
+Sprawdźcie możliwość zastosowania gadającego czat-bota (avatara). Zobacz simple_talking_anime_avatar, a także https://openart.ai/home?ref=talkingavatar.
+Wstępne założenia dotyczące przetwarzania obrazu. Czy kamery będą same dokonywały preprocessingu? Czy celujecie w gotowy algorytm detekcji bazujący na dużej sieci głębokiej z postprocessingiem danych numerycznych? Może lepiej wybrać przetwarzanie wstępne obrazu plus mały model? Czy zakładacie możliwość douczania systemu w czasie treningu lub zmiany modelu wg preferencji użytkownika?
+Czy trener może być inteligentny i planować dla was kolejne treningi?
+Koncepcję technologiczną należy przygotować w postaci raportu i umieścić na Teams.
+
+W tym tygodniu wracamy do pracy nad projektem. Jest to ostatni moment, aby zespół zmienił dyscyplinę sportową / aktywność i ponownie przesłał Proposal.
+
+Zadania na ten tydzień.
+
+Zadanie 1
+
+Proszę zespół o przygotowanie filmu - trener plus ćwiczący (człowiek <-> człowiek) podczas sesji treningowej.
+
+Zadanie 2
+
+Opisz, w jaki sposób będzie wyglądać "cyfrowy bliźniak". Zrób w postaci komiksu (lub czegoś podobnego) dialog człowiek - maszyna.
+
+Jeżeli aplikacja będzie wyposażona w plan treningowy, kalendarz, panel statystyk lub obsługę wielu użytkowników, również to uwzględnij.
+
+Na początku zapoznaj się z filmem
+
+Odtwórz wideo
+Scenariusz obejmuje łączenie szkiców i pomysłów.
+
+Polega na tworzeniu opisów do poszczególnych rysunków (komiksy)
+
+
+Jednak taki rysunek wymaga sporo umiejętności plastycznych.
+
+
+Zamiast tego proszę o przygotowanie scenariuszy użycia waszych funkcjonalności. Chodzi o typowy sposób korzystania, być może przejście przez kolejne fazy, ekrany, dialogi. Dla każdej z nich zaproponujcie diagram aktywności, diagram stanów, lub inny uproszczony schemat opisujący działanie aplikacji
+
+Diagram stanów:
+
+
+Diagram aktywności
+
+
+
+Przygotowany diagram proszę umieścić na czacie grupowym Teams.
+
+
+Status przesłanego zadania
+
+To zadanie jest ostatnie z grupy wstępnych. Przystępujecie Państwo do realizacji projektu trenera. Wykonajcie pewne przymiarki do rozwiązania.
+
+Proszę o przemyślenie i zaproponowanie stosu technologicznego - architektury systemu. Termin dwa tygodnie
+
+Dopuszczacie fakt, że sam algorytm przetwarzania obrazu będzie podlegał licznym zmianom, ale można już coś założyć.
+
+Proszę o obejrzenie filmu - tu jest przykładowe rozwiązanie samego algorytmu dla bicepsów
+
+Odtwórz wideo
+. Potraktujcie to jako tutorial, nie gotowiec.
+Proszę o sprawdzenie konkurencyjnych względem MediaPipe bibliotek: Yolo, cvzone, np. https://www.computervision.zone/courses/personal-ai-trainer/
+Czy robicie architekturę typu Client-Server? Może rozproszoną P2P? A może laptop jest jedynym sprzętem z wejściami z kamer?
+Czy program będzie miał jakąś bazę danych i czy będzie coś pamiętał, np. historię treningów?
+W jaki sposób będziecie wizualizować podsumowanie treningów? Jaka biblioteka?
+Z jakiego GUI będziecie korzystać (np. WWW+JS, Python PyGame, PyQt, TK-Inter, może .NET, Unity)?
+Z jakiego interfejsu głosowego i dźwiękowego będziecie korzystać (Vosk, pyttsx3, SpeechRecognition, PyAudio)?
+Czy będziecie wykorzystywać AR (nakładanie grafiki na wyświetlany obraz z kamery)?
+Sprawdźcie możliwość zastosowania gadającego czat-bota (avatara). Zobacz simple_talking_anime_avatar, a także https://openart.ai/home?ref=talkingavatar.
+Wstępne założenia dotyczące przetwarzania obrazu. Czy kamery będą same dokonywały preprocessingu? Czy celujecie w gotowy algorytm detekcji bazujący na dużej sieci głębokiej z postprocessingiem danych numerycznych? Może lepiej wybrać przetwarzanie wstępne obrazu plus mały model? Czy zakładacie możliwość douczania systemu w czasie treningu lub zmiany modelu wg preferencji użytkownika?
+Czy trener może być inteligentny i planować dla was kolejne treningi?
+Koncepcję technologiczną należy przygotować w postaci raportu i umieścić na Teams.
