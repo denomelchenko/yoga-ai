@@ -291,9 +291,19 @@ class YogaApp:
 
     def _on_pose_changed(self, *_):
         name = self.pose_var.get()
-        desc = YOGA_POSES[name]["description"]
-        hold = YOGA_POSES[name]["hold_seconds"]
-        self.desc_lbl.configure(text=desc)
+        pose = YOGA_POSES[name]
+        desc = pose["description"]
+        hold = pose["hold_seconds"]
+        difficulty = pose.get("difficulty", "")
+        camera_note = pose.get("camera_note", "")
+
+        full_desc = desc
+        if difficulty:
+            full_desc += f"\n\n🎯 Trudność: {difficulty}"
+        if camera_note:
+            full_desc += f"\n📷 {camera_note}"
+
+        self.desc_lbl.configure(text=full_desc)
         if hasattr(self, "hold_lbl"):
             self.hold_lbl.configure(text=f"Cel: {hold}s")
         self.engine.set_pose(name)
