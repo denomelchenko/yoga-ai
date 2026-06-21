@@ -20,7 +20,7 @@ import os
 from datetime import datetime
 from typing import Optional
 
-DEFAULT_DB_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "../../yogaai_history.db")
+DEFAULT_DB_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "yogaai_history.db")
 
 SCHEMA_VERSION = 2
 
