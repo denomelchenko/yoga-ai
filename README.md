@@ -1,89 +1,132 @@
-# 🧘 YogaAI — Cyfrowy Trener Poz
+# 🧘 YogaAI — Cyfrowy Trener Pozy
 
-## Uruchomienie
+## ⚡ Szybki start
 
+### 1. Zainstaluj zależności
 ```bash
 pip install -r requirements.txt
+```
+
+### 2. Uruchom aplikację
+```bash
 python main.py
 ```
 
 ---
 
-## Pliki
+## 🗂️ Struktura plików
 
 ```
 yogaai/
-├── main.py          # Główna aplikacja
-├── pose_engine.py   # MediaPipe - detekcja pozycji
-├── yoga_poses.py    # Definicje pozycji (kąty)
-├── database.py      # SQLite - zapis treningów
-├── voice.py         # Głosowe podpowiedzi (pyttsx3)
-├── requirements.txt
-└── yogaai_history.db  # Tworzy się po pierwszym treningu
+├── main.py          ← GŁÓWNA APLIKACJA (uruchamiasz to)
+├── pose_engine.py   ← Silnik MediaPipe — detekcja + kąty
+├── yoga_poses.py    ← Definicje poz (kąty docelowe)
+├── database.py      ← Baza danych SQLite (historia treningów)
+├── voice.py         ← Głosowe wskazówki (pyttsx3)
+├── requirements.txt ← Biblioteki do zainstalowania
+└── yogaai_history.db ← Tworzy się automatycznie po 1. treningu
 ```
 
 ---
 
-## Jak to działa
+## 🧠 Jak działa aplikacja — przepływ danych
 
 ```
-Kamera → OpenCV → MediaPipe Pose → obliczanie kątów → porównanie z pozą 
-→ wynik (0-100%) + podpowiedź głosowa → wyświetlenie w oknie
+[Kamera]
+   │
+   │  klatka 30fps
+   ▼
+[OpenCV — cv2.VideoCapture]
+   │
+   │  numpy array (obraz BGR)
+   ▼
+[MediaPipe Pose]
+   │
+   │  33 punkty ciała (x, y, z, visibility)
+   ▼
+[PoseEngine — obliczanie kątów]
+   │  arctan2(A, B, C) → kąt w stopniach
+   │  porównanie z YOGA_POSES[poza]["joints"]
+   │
+   ├──► score 0-100% → label w GUI
+   ├──► wskazówka tekstowa → VoiceCoach.say()
+   └──► annotated frame → kamera_label
+         │
+         ▼
+   [tkinter Label — wyświetla obraz co 30ms przez root.after()]
+
+[Koniec sesji]
+   │
+   ▼
+[database.py — save_session() → SQLite]
+   └──► yogaai_history.db
 ```
 
-Po zakończeniu sesji dane zapisują się do bazy SQLite.
+---
+
+## 📐 Jak liczymy kąty?
+
+Dla każdej pozy mamy zdefiniowane stawy, np. dla "Wojownik I" — kolano:
+```
+Punkty:  biodro (A) → kolano (B) → kostka (C)
+Kąt:     obliczany w punkcie B (arctan2)
+Cel:     80° - 100° (kolano ugięte ~90°)
+```
+
+Jeśli kąt jest poza zakresem → czerwony kolor + wskazówka głosowa.
 
 ---
 
-## Kąty
+## 🔧 Wymagania systemowe
 
-Dla każdej pozy sprawdzamy kąty między trzema punktami, np. dla "Wojownik I":
-- biodro → kolano → kostka
-- cel: 80° - 100°
+- **Python 3.10+**
+- **Kamera** (wbudowana lub USB)
+- **System operacyjny:** Windows 10/11, macOS, Linux
+- **RAM:** min. 4GB (MediaPipe model_complexity=1)
+- **GPU:** NIE jest wymagane — MediaPipe działa na CPU
 
-Jak kąt jest poza zakresem - kolor czerwony + głosowa podpowiedź.
+### Głos (TTS)
+- **Windows:** działa od razu (SAPI)
+- **macOS:** działa od razu (NSSpeechSynthesizer)
+- **Linux:** potrzebuje `sudo apt install espeak`
 
----
-
-## Wymagania
-
-- Python 3.10+
-- Kamera
-- Windows/macOS/Linux
-- RAM: 4GB wystarczy (MediaPipe na CPU)
-
-### Głos
-- Windows: działa od razu
-- macOS: działa od razu  
-- Linux: `sudo apt install espeak`
+### Polski głos
+Jeśli system ma zainstalowany polski głos TTS, zostanie wykryty automatycznie.
+Na Windows: Ustawienia → Mowa → Dodaj głosy → Polski.
 
 ---
 
-## Dodawanie nowej pozy
+## ➕ Jak dodać nową pozę?
 
-W `yoga_poses.py` dodaj wpis do `YOGA_POSES`:
+W pliku `yoga_poses.py` dodaj nowy wpis do słownika `YOGA_POSES`:
 
 ```python
-"Moja poza": {
-    "description": "Opis",
+"🌙 Półksiężyc (Ardha Chandrasana)": {
+    "description": "Balans na jednej nodze, tułów poziomo, ręce otwarte",
     "hold_seconds": 30,
     "joints": {
-        "Kolano": {
+        "Prawe kolano": {
             "points": [MP["right_hip"], MP["right_knee"], MP["right_ankle"]],
-            "min": 80, "max": 100,
-            "tip_low": "Zegnij kolano",
+            "min": 160, "max": 185,
+            "tip_low":  "Wyprostuj nogę podporową",
             "tip_high": "OK",
         },
+        # ... kolejne stawy
     },
 },
 ```
 
-Pojawi się w menu automatycznie.
+Poza pojawi się automatycznie w menu aplikacji — nie trzeba zmieniać niczego w `main.py`.
 
 ---
 
-## Co dalej?
+## 🚀 Możliwe rozszerzenia (na kolejne sprinty)
 
-- Awatar z głosem (pygame + pyttsx3)
-- Statystyki w matplotlib
-- Rozpoznawanie mowy (STT)
+| Funkcja | Jak to zrobić |
+|---|---|
+| Gadający awatar | pygame + animowane sprite + pyttsx3 |
+| AI coaching (Claude API) | po sesji wysyłasz historię do `anthropic.Anthropic().messages.create()` |
+| Overlay AR | już jest! (MediaPipe rysuje szkielet na klatce) |
+| Statystyki zaawansowane | matplotlib + więcej kolumn w DB |
+| Głos STT | `speech_recognition` + pyaudio |
+| Douczanie | sklearn lub PyTorch — nowy moduł `trainer.py` |
