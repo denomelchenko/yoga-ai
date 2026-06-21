@@ -5,6 +5,9 @@ from PIL import Image, ImageTk
 import time
 import os
 
+import matplotlib
+matplotlib.use("Agg")  # headless backend — must be set BEFORE any pyplot import
+
 from yogaai.database import Database
 from yogaai.pose_engine import PoseEngine
 from yogaai.voice import VoiceCoach
@@ -387,8 +390,7 @@ class YogaApp:
         tree.pack(fill=tk.BOTH, expand=True, padx=16, pady=(0, 10))
 
         try:
-            import matplotlib
-            matplotlib.use("Agg")
+            # matplotlib.use("Agg") was called at module level; just import pyplot
             import matplotlib.pyplot as plt
             from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
