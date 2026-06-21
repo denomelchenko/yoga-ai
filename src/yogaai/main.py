@@ -393,7 +393,11 @@ class YogaApp:
             # matplotlib.use("Agg") was called at module level; just import pyplot
             import matplotlib.pyplot as plt
             from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
-
+        except ImportError:
+            tk.Label(win, text="Zainstaluj matplotlib aby zobaczyć wykresy",
+                     font=FONT_S, bg=BG, fg=MUTED).pack()
+            return
+        try:
             recent = list(reversed(history[:10]))
             labels = [r["date"].split(" ")[0][-5:] + "\n" + r["pose_name"].split()[0] for r in recent]
             avg_scores = [r["avg_score"] for r in recent]
@@ -414,8 +418,10 @@ class YogaApp:
             canvas.draw()
             canvas.get_tk_widget().pack(fill=tk.X, padx=16, pady=(0, 10))
             plt.close(fig)
-        except Exception:
-            tk.Label(win, text="Zainstaluj matplotlib aby zobaczyć wykresy",
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            tk.Label(win, text=f"Błąd wykresu: {e}",
                      font=FONT_S, bg=BG, fg=MUTED).pack()
 
     def _select_video(self):
