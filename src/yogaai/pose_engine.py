@@ -18,14 +18,20 @@ class PoseEngine:
         self.mp_draw = mp.solutions.drawing_utils
         self.mp_style = mp.solutions.drawing_styles
 
-        self.pose = self.mp_pose.Pose(
-            min_detection_confidence=0.6,
-            min_tracking_confidence=0.5,
-            model_complexity=1,          # 0=lekki, 1=standardowy, 2=ciężki
-        )
-
+        self._pose = None  # lazy: instantiated on first use of .pose property
         self.active_pose_name = None
         self.last_landmarks = None
+
+    @property
+    def pose(self):
+        """Lazily create the MediaPipe Pose detector on first use."""
+        if self._pose is None:
+            self._pose = self.mp_pose.Pose(
+                min_detection_confidence=0.6,
+                min_tracking_confidence=0.5,
+                model_complexity=1,
+            )
+        return self._pose
 
     def set_pose(self, pose_name: str):
         """Ustaw, która poza jest aktualnie ćwiczona."""
@@ -151,7 +157,9 @@ class PoseEngine:
 
     def release(self):
         """Zwolnij zasoby MediaPipe."""
-        self.pose.close()
+        if self._pose is not None:
+            self._pose.close()
+            self._pose = None
 
     def __enter__(self):
         return self
