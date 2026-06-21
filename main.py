@@ -1,14 +1,8 @@
-# main.py
-# Główna aplikacja YogaAI — GUI (tkinter) + kamera (OpenCV) + wszystko razem.
-# Uruchom: python main.py
-
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 import cv2
 from PIL import Image, ImageTk
-import threading
 import time
-import os
 
 import database as db
 from pose_engine import PoseEngine
@@ -16,10 +10,10 @@ from voice import VoiceCoach
 from yoga_poses import YOGA_POSES
 
 # ── Kolory UI ─────────────────────────────────────────────────────────────────
-BG        = "#0f1117"   # prawie czarny
-SURFACE   = "#1a1d27"   # ciemny panel
-CARD      = "#22263a"   # karta
-ACCENT    = "#7c6af7"   # fiolet
+BG        = "#0f1117"
+SURFACE   = "#1a1d27"
+CARD      = "#22263a"
+ACCENT    = "#7c6af7"
 GREEN     = "#22c55e"
 RED       = "#ef4444"
 YELLOW    = "#facc15"
@@ -46,38 +40,30 @@ class YogaApp:
         self.root.geometry("1200x720")
         self.root.minsize(1000, 650)
 
-        # Inicjalizacja modułów
         db.init_db()
         self.engine = PoseEngine()
         self.voice = VoiceCoach()
 
-        # Stan aplikacji
-        self.cap = None                  # obiekt kamery OpenCV
-        self.training_active = False     # czy sesja jest aktywna
-        self.session_start = 0.0        # czas startu sesji
+        self.cap = None
+        self.training_active = False
+        self.session_start = 0.0
         self.session_scores: list[int] = []
         self.active_pose = None
-        self._photo_ref = None           # referencja do PhotoImage (zapobiega GC)
-        self._camera_id = 0              # indeks kamery (0 = domyślna)
+        self._photo_ref = None
+        self._camera_id = 0
+        self._video_path = None
+        self._last_tip = None
 
-        # Buduj UI
         self._build_ui()
         self._start_camera()
 
-        # Graceful shutdown
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
-        # Pętla kamery — tkinter.after zamiast pętli while (nie blokuje GUI)
         self._update_camera()
-
-    # ──────────────────────────────────────────────────────────────────
-    # Budowa interfejsu
-    # ──────────────────────────────────────────────────────────────────
 
     def _build_ui(self):
         """Tworzy wszystkie widżety."""
 
-        # ── Pasek górny ──────────────────────────────────────────────
         top = tk.Frame(self.root, bg=BG, pady=8)
         top.pack(fill=tk.X, padx=16)
         tk.Label(top, text="🧘 YogaAI", font=("Segoe UI", 20, "bold"),
@@ -85,33 +71,30 @@ class YogaApp:
         tk.Label(top, text="Cyfrowy Trener Pozy", font=FONT_N,
                  bg=BG, fg=MUTED).pack(side=tk.LEFT, padx=10)
 
-        # ── Główny układ: kamera (lewo) + panel (prawo) ──────────────
         body = tk.Frame(self.root, bg=BG)
         body.pack(fill=tk.BOTH, expand=True, padx=16, pady=(0, 12))
 
-        # Lewa kolumna — kamera
         left = tk.Frame(body, bg=BG)
         left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        left.pack_propagate(False)
+        left.configure(width=550, height=400)
 
-        # Canvas kamery — stały rozmiar
-        self.camera_label = tk.Label(left, bg="#000000",
-                                     text="Ładowanie kamery...",
-                                     fg=MUTED, font=FONT_N)
-        self.camera_label.pack(fill=tk.BOTH, expand=True, padx=(0, 12))
-
-        # Pasek wyniku pod kamerą
         score_bar = tk.Frame(left, bg=BG, pady=6)
         score_bar.pack(fill='x', padx=(0, 12))
         tk.Label(score_bar, text="Score:", font=FONT_N, bg=BG, fg=MUTED).pack(side='left')
         self.score_var = tk.StringVar(value="—")
         self.score_lbl = tk.Label(score_bar, textvariable=self.score_var,
-                                  font=("Segoe UI", 20, "bold"), bg=BG, fg=ACCENT)
+                                   font=("Segoe UI", 20, "bold"), bg=BG, fg=ACCENT)
         self.score_lbl.pack(side='left', padx=8)
         self.tip_lbl = tk.Label(score_bar, text="Wybierz pozę i zacznij trening",
                                 font=FONT_N, bg=BG, fg=TEXT, wraplength=400, justify='left')
         self.tip_lbl.pack(side='left', padx=12)
 
-        # Prawa kolumna — kontrolki
+        self.camera_label = tk.Label(left, bg="#000000",
+                                     text="Ładowanie kamery...",
+                                     fg=MUTED, font=FONT_N)
+        self.camera_label.pack(fill=tk.BOTH, expand=True, padx=(0, 12))
+
         right = tk.Frame(body, bg=SURFACE, width=310)
         right.pack(side='right', fill='y')
         right.pack_propagate(False)
@@ -125,7 +108,6 @@ class YogaApp:
             tk.Label(parent, text=txt, font=FONT_H, bg=SURFACE, fg=ACCENT,
                      pady=6).pack(fill=tk.X, padx=14)
 
-        # ── Wybór pozy ────────────────────────────────────────────────
         section("📌 Wybierz pozę")
         self.pose_var = tk.StringVar()
         pose_names = list(YOGA_POSES.keys())
@@ -133,17 +115,17 @@ class YogaApp:
 
         pose_menu = ttk.Combobox(parent, textvariable=self.pose_var,
                                  values=pose_names, state="readonly",
-                                 font=FONT_N, width=30)
+                                 font=FONT_N, width=30,
+                                 style="YogaAI.TCombobox")
         pose_menu.pack(padx=14, pady=(0, 6))
         pose_menu.bind("<<ComboboxSelected>>", self._on_pose_changed)
+        pose_menu.bind("<ButtonPress-1>", lambda e: self.root.grab_release(), add="+")
 
-        # Opis pozy
         self.desc_lbl = tk.Label(parent, text="", font=FONT_S, bg=SURFACE,
                                  fg=MUTED, wraplength=260, justify=tk.LEFT)
         self.desc_lbl.pack(padx=14, pady=(0, 8))
-        self._on_pose_changed()  # ustaw opis startowy
+        self._on_pose_changed()
 
-        # ── Timer treningu ────────────────────────────────────────────
         sep(parent, SURFACE)
         section("⏱ Sesja")
         self.timer_lbl = tk.Label(parent, text="00:00", font=("Segoe UI", 32, "bold"),
@@ -155,7 +137,6 @@ class YogaApp:
                                  font=FONT_S, bg=SURFACE, fg=MUTED)
         self.hold_lbl.pack()
 
-        # ── Przyciski START / STOP ─────────────────────────────────────
         btn_frame = tk.Frame(parent, bg=SURFACE, pady=10)
         btn_frame.pack(fill=tk.X, padx=14)
 
@@ -172,13 +153,11 @@ class YogaApp:
                                   state=tk.DISABLED)
         self.stop_btn.pack(fill=tk.X)
 
-        # ── Kąty stawów ────────────────────────────────────────────────
         sep(parent, SURFACE)
         section("📐 Kąty stawów")
         self.angles_frame = tk.Frame(parent, bg=SURFACE)
         self.angles_frame.pack(fill=tk.X, padx=14)
 
-        # ── Historia / Statystyki ──────────────────────────────────────
         sep(parent, SURFACE)
         hist_btn = tk.Button(parent, text="📊 Historia treningów",
                              font=FONT_N, bg=CARD, fg=TEXT,
@@ -190,80 +169,80 @@ class YogaApp:
                             font=FONT_N, bg=CARD, fg=TEXT,
                             relief=tk.FLAT, cursor="hand2",
                             command=self._switch_camera, pady=6)
-        cam_btn.pack(fill=tk.X, padx=14, pady=(0, 12))
+        cam_btn.pack(fill=tk.X, padx=14, pady=(0, 4))
 
-    # ──────────────────────────────────────────────────────────────────
-    # Kamera
-    # ──────────────────────────────────────────────────────────────────
+        video_btn = tk.Button(parent, text="🎬 Wybierz wideo",
+                              font=FONT_N, bg=CARD, fg=TEXT,
+                              relief=tk.FLAT, cursor="hand2",
+                              command=self._select_video, pady=6)
+        video_btn.pack(fill=tk.X, padx=14, pady=(0, 12))
 
     def _start_camera(self, cam_id: int = 0):
-        """Otwiera kamerę OpenCV."""
         if self.cap:
             self.cap.release()
         self.cap = cv2.VideoCapture(cam_id)
         self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 800)
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 600)
         self._camera_id = cam_id
+        self.camera_label.configure(text="Łączenie z kamerą...")
 
     def _update_camera(self):
-        """
-        Wywoływana co 30ms przez tkinter.after.
-        Pobiera klatkę → MediaPipe → aktualizuje widżety.
-        """
         if self.cap and self.cap.isOpened():
             ret, frame = self.cap.read()
             if ret:
-                frame = cv2.flip(frame, 1)  # lustrzane odbicie
+                if self._video_path:
+                    frame = cv2.flip(frame, 1)
 
-                # Jeśli aktywna sesja — przekaż przez silnik
                 if self.training_active and self.active_pose:
                     result = self.engine.process_frame(frame)
                     frame = result["frame"]
                     self._update_ui_from_result(result)
-                else:
-                    # Tylko szkielet, bez analizy
-                    result = self.engine.process_frame(frame)
-                    frame = result["frame"]
 
-                # Konwertuj BGR→RGB→PIL→tkinter
                 h, w = frame.shape[:2]
                 max_w = self.camera_label.winfo_width() or 750
                 max_h = self.camera_label.winfo_height() or 520
+                if max_w == 0 or max_h == 0:
+                    self.root.after(30, self._update_camera)
+                    return
                 scale = min(max_w / w, max_h / h, 1.0)
-                nw, nh = int(w * scale), int(h * scale)
+                nw, nh = max(1, int(w * scale)), max(1, int(h * scale))
                 frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 img = Image.fromarray(frame_rgb).resize((nw, nh), Image.LANCZOS)
                 photo = ImageTk.PhotoImage(img)
                 self.camera_label.configure(image=photo, text="")
-                self._photo_ref = photo  # zapobiegaj GC
+                self._photo_ref = photo
 
-                # Timer
                 if self.training_active:
                     elapsed = int(time.time() - self.session_start)
                     m, s = divmod(elapsed, 60)
                     self.timer_lbl.configure(text=f"{m:02d}:{s:02d}")
+            else:
+                if self._video_path:
+                    self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
 
-        self.root.after(30, self._update_camera)   # 30ms ≈ 33 FPS
+        self.root.after(30, self._update_camera)
 
     def _update_ui_from_result(self, result: dict):
         """Aktualizuje prawą kolumnę na podstawie wyniku analizy pozy."""
         score = result.get("score")
         tip = result.get("tip", "")
 
-        # Score i kolor
         if score is not None:
             self.score_var.set(f"{score}%")
             color = GREEN if score >= 80 else (YELLOW if score >= 50 else RED)
             self.score_lbl.configure(fg=color)
             self.session_scores.append(score)
-            self.voice.say(tip)
+            if len(self.session_scores) > 100:
+                self.session_scores = self.session_scores[-100:]
+            if not hasattr(self, '_last_tip') or self._last_tip != tip:
+                self.voice.say(tip)
+                self._last_tip = tip
         else:
             self.score_var.set("—")
             self.score_lbl.configure(fg=MUTED)
 
         self.tip_lbl.configure(text=tip or "Stań przed kamerą")
 
-        # Kąty stawów — odśwież widżety
         for w in self.angles_frame.winfo_children():
             w.destroy()
 
@@ -277,10 +256,6 @@ class YogaApp:
             tk.Label(row, text=f"{data['angle']}°", font=("Segoe UI", 10, "bold"),
                      bg=SURFACE, fg=color).pack(side=tk.RIGHT)
 
-    # ──────────────────────────────────────────────────────────────────
-    # Sesja treningowa
-    # ──────────────────────────────────────────────────────────────────
-
     def _on_pose_changed(self, *_):
         name = self.pose_var.get()
         desc = YOGA_POSES[name]["description"]
@@ -290,6 +265,8 @@ class YogaApp:
             self.hold_lbl.configure(text=f"Cel: {hold}s")
         self.engine.set_pose(name)
         self.active_pose = name
+        self._last_tip = None
+        self.voice.clear_queue()
 
     def _start_session(self):
         if not self.active_pose:
@@ -339,10 +316,6 @@ class YogaApp:
         for w in self.angles_frame.winfo_children():
             w.destroy()
 
-    # ──────────────────────────────────────────────────────────────────
-    # Historia treningów
-    # ──────────────────────────────────────────────────────────────────
-
     def _show_history(self):
         """Otwiera nowe okno z historią treningów i wykresem."""
         history = db.get_history(30)
@@ -358,7 +331,6 @@ class YogaApp:
         tk.Label(win, text="Historia Treningów", font=("Segoe UI", 16, "bold"),
                  bg=BG, fg=ACCENT).pack(pady=10)
 
-        # Tabela
         cols = ("Data", "Poza", "Czas", "Śr. Score", "Max Score")
         tree = ttk.Treeview(win, columns=cols, show="headings", height=12)
         for c in cols:
@@ -366,10 +338,12 @@ class YogaApp:
             tree.column(c, width=140, anchor=tk.CENTER)
 
         style = ttk.Style()
-        style.theme_use("clam")
-        style.configure("Treeview", background=CARD, foreground=TEXT,
+        style.configure("YogaAI.Treeview", background=CARD, foreground=TEXT,
                         rowheight=26, fieldbackground=CARD)
-        style.configure("Treeview.Heading", background=SURFACE, foreground=ACCENT)
+        style.configure("YogaAI.Treeview.Heading", background=SURFACE, foreground=ACCENT)
+
+        tree = ttk.Treeview(win, columns=cols, show="headings", height=12,
+                           style="YogaAI.Treeview")
 
         for row in history:
             d = row["duration_s"]
@@ -382,7 +356,6 @@ class YogaApp:
 
         tree.pack(fill=tk.BOTH, expand=True, padx=16, pady=(0, 10))
 
-        # Wykres słupkowy — ostatnie 10 sesji
         try:
             import matplotlib
             matplotlib.use("Agg")
@@ -409,15 +382,36 @@ class YogaApp:
             canvas.draw()
             canvas.get_tk_widget().pack(fill=tk.X, padx=16, pady=(0, 10))
             plt.close(fig)
-        except ImportError:
+        except Exception:
             tk.Label(win, text="Zainstaluj matplotlib aby zobaczyć wykresy",
                      font=FONT_S, bg=BG, fg=MUTED).pack()
 
-    # ──────────────────────────────────────────────────────────────────
-    # Narzędzia
-    # ──────────────────────────────────────────────────────────────────
+
+    def _select_video(self):
+        path = filedialog.askopenfilename(
+            title="Выберите видео",
+            filetypes=[
+                ("Video files", "*.mp4 *.avi *.mov *.mkv *.webm"),
+                ("All files", "*.*")
+            ]
+        )
+        if path:
+            if self.cap:
+                self.cap.release()
+            self.camera_label.configure(text="Ładowanie wideo...")
+            self._video_path = path
+            self._camera_id = 0
+            self.cap = cv2.VideoCapture(path)
+            if self.cap.isOpened():
+                self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 800)
+                self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 600)
+            else:
+                self._video_path = None
+                self._start_camera(self._camera_id)
+                messagebox.showerror("YogaAI", "Nie można otworzyć pliku wideo!")
 
     def _switch_camera(self):
+        self._video_path = None
         new_id = (self._camera_id + 1) % 3
         self._start_camera(new_id)
         messagebox.showinfo("Kamera", f"Przełączono na kamerę #{new_id}")
@@ -432,22 +426,17 @@ class YogaApp:
         self.root.destroy()
 
 
-# ── Pomocnik UI ───────────────────────────────────────────────────────────────
-
 def sep(parent, bg):
     """Pozioma linia separatora."""
     tk.Frame(parent, bg="#2d3250", height=1).pack(fill=tk.X, padx=10, pady=4)
 
 
-# ── Uruchomienie ──────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
     root = tk.Tk()
 
-    # Styl ttk
     style = ttk.Style(root)
-    style.theme_use("clam")
-    style.configure("TCombobox",
+    style.configure("YogaAI.TCombobox",
                     fieldbackground=CARD, background=CARD,
                     foreground=TEXT, selectbackground=ACCENT)
 
