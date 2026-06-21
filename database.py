@@ -1,18 +1,13 @@
-# database.py
-# Zarządza bazą danych SQLite — historią treningów.
-# SQLite jest wbudowane w Python, nie trzeba nic instalować.
 
 import sqlite3
 import os
 from datetime import datetime
-
 DB_PATH = os.path.join(os.path.dirname(__file__), "yogaai_history.db")
 
 
 def _connect():
-    """Zwraca połączenie z bazą. Tworzy plik jeśli nie istnieje."""
     conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row   # wiersze jako słowniki
+    conn.row_factory = sqlite3.Row
     return conn
 
 
@@ -24,9 +19,9 @@ def init_db():
                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
                 date        TEXT NOT NULL,
                 pose_name   TEXT NOT NULL,
-                duration_s  INTEGER NOT NULL,   -- czas trwania w sekundach
-                avg_score   INTEGER NOT NULL,   -- średni score 0-100
-                max_score   INTEGER NOT NULL,   -- najlepszy score w sesji
+                duration_s  INTEGER NOT NULL,  
+                avg_score   INTEGER NOT NULL, 
+                max_score   INTEGER NOT NULL,  
                 notes       TEXT DEFAULT ''
             )
         """)
