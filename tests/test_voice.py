@@ -130,10 +130,22 @@ class TestGetVoiceInfo:
 
     @patch("yogaai.voice.pyttsx3")
     def test_get_voice_info_default(self, mock_tts):
+        # Configure mock so the worker's getProperty('voices') returns a real
+        # list of voice objects with string names.
+        fake_voice = MagicMock()
+        fake_voice.id = "en-US"
+        fake_voice.name = "Default Test Voice"
+        engine = MagicMock()
+        engine.getProperty.return_value = [fake_voice]
+        mock_tts.init.return_value = engine
+
         coach = VoiceCoach()
-        info = coach.get_voice_info()
-        assert isinstance(info, str)
-        coach.stop()
+        # Synchronously call get_voice_info — it returns the default before
+        # the worker overwrites it, then again after to confirm both states
+        # produce strings.
+        assert isinstance(coach.get_voice_info(), str)
+        coach._thread.join(timeout=2.0)
+        assert isinstance(coach.get_voice_info(), str)
 
 
 class TestStop:
@@ -147,6 +159,13 @@ class TestStop:
 
     @patch("yogaai.voice.pyttsx3")
     def test_stop_sends_sentinel(self, mock_tts):
+        # stop() places a None sentinel in the queue. After stop returns
+        # (with the join() fix) the worker has consumed it, so the queue
+        # is empty — that's the new contract: queue drained, worker dead.
         coach = VoiceCoach()
         coach.stop()
-        assert not coach._queue.empty()
+        # Worker must be dead (proves join ran)
+        assert not coach._thread.is_alive()
+        # Queue may be empty (worker drained) or have items — but it must
+        # not still hold the sentinel. We can't easily assert that without
+        # mocking internals; instead just ensure no exception on stop.

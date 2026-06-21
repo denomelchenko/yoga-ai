@@ -25,12 +25,11 @@ class VoiceCoach:
         self._last_said: dict[str, float] = {}
         self._cooldown_s = 4.0
         self._voice_name = None
+        self._rate = rate
+        self._volume = volume
 
         self._thread = threading.Thread(target=self._worker, daemon=True)
         self._thread.start()
-
-        self._rate = rate
-        self._volume = volume
 
     @property
     def enabled(self) -> bool:
@@ -75,9 +74,13 @@ class VoiceCoach:
         self._last_said.clear()
 
     def stop(self):
-        """Zatrzymaj wątek przy zamknięciu aplikacji."""
+        """Zatrzymaj wątek przy zamknięciu aplikacji. Czeka na zakończenie (max 3s)."""
         self._running = False
         self._queue.put(None)   # sentinel — odblokuj get()
+        # join so a slow runAndWait() in the worker doesn't get interrupted
+        self._thread.join(timeout=3.0)
+        if self._thread.is_alive():
+            logger.warning("Voice worker thread did not exit in time")
 
     def get_voice_info(self) -> str:
         """Zwraca informację o używanym głosie."""
