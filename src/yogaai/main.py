@@ -244,14 +244,14 @@ class YogaApp:
                     photo = ImageTk.PhotoImage(img)
                     self.camera_label.configure(image=photo, text="")
                     self._photo_ref = photo
-
-                    if self.training_active:
-                        elapsed = int(time.time() - self.session_start)
-                        m, s = divmod(elapsed, 60)
-                        self.timer_lbl.configure(text=f"{m:02d}:{s:02d}")
                 else:
                     if self._video_path:
                         self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+
+            if self.training_active:
+                elapsed = int(time.time() - self.session_start)
+                m, s = divmod(elapsed, 60)
+                self.timer_lbl.configure(text=f"{m:02d}:{s:02d}")
         except Exception:
             import traceback
             traceback.print_exc()
