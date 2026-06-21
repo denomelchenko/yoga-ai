@@ -264,8 +264,6 @@ class YogaApp:
             color = GREEN if score >= 80 else (YELLOW if score >= 50 else RED)
             self.score_lbl.configure(fg=color)
             self.session_scores.append(score)
-            if len(self.session_scores) > 100:
-                self.session_scores = self.session_scores[-100:]
             if self._last_tip != tip:
                 self.voice.say(tip)
                 self._last_tip = tip
