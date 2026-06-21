@@ -97,17 +97,19 @@ class Database:
         scores: list[int],
         notes: str = "",
     ) -> int:
-        """
-        Zapisuje sesję. Zwraca ID nowego rekordu.
+        """Saves a completed session to the database.
 
         Args:
-            pose_name:  nazwa pozy
-            duration_s: czas trwania w sekundach
-            scores:     lista wyników 0-100
-            notes:      notatki
+            pose_name: Name of the pose (e.g. "🧘 Góra (Tadasana)").
+            duration_s: Session duration in seconds.
+            scores: List of 0-100 scores collected per frame.
+            notes: Free-form notes shown in the history view.
 
         Returns:
-            ID zapisanej sesji
+            The id of the newly inserted session row.
+
+        Raises:
+            ValueError: If ``scores`` is empty.
         """
         if not scores:
             raise ValueError("Scores list cannot be empty")
