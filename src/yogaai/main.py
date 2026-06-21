@@ -188,40 +188,48 @@ class YogaApp:
         self.camera_label.configure(text="Łączenie z kamerą...")
 
     def _update_camera(self):
-        if self.cap and self.cap.isOpened():
-            ret, frame = self.cap.read()
-            if ret:
-                if self._video_path:
-                    frame = cv2.flip(frame, 1)
+        try:
+            if self.cap and self.cap.isOpened():
+                ret, frame = self.cap.read()
+                if ret:
+                    if self._video_path:
+                        frame = cv2.flip(frame, 1)
 
-                if self.training_active and self.active_pose:
-                    result = self.engine.process_frame(frame)
-                    frame = result["frame"]
-                    self._update_ui_from_result(result)
+                    if self.training_active and self.active_pose:
+                        try:
+                            result = self.engine.process_frame(frame)
+                            frame = result["frame"]
+                            self._update_ui_from_result(result)
+                        except Exception as e:
+                            self.tip_lbl.configure(text=f"Błąd przetwarzania: {type(e).__name__}")
+                            import traceback
+                            traceback.print_exc()
 
-                h, w = frame.shape[:2]
-                max_w = self.camera_label.winfo_width() or 750
-                max_h = self.camera_label.winfo_height() or 520
-                if max_w == 0 or max_h == 0:
-                    self.root.after(30, self._update_camera)
-                    return
-                scale = min(max_w / w, max_h / h, 1.0)
-                nw, nh = max(1, int(w * scale)), max(1, int(h * scale))
-                frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                img = Image.fromarray(frame_rgb).resize((nw, nh), Image.LANCZOS)
-                photo = ImageTk.PhotoImage(img)
-                self.camera_label.configure(image=photo, text="")
-                self._photo_ref = photo
+                    h, w = frame.shape[:2]
+                    max_w = self.camera_label.winfo_width() or 750
+                    max_h = self.camera_label.winfo_height() or 520
+                    if max_w == 0 or max_h == 0:
+                        return
+                    scale = min(max_w / w, max_h / h, 1.0)
+                    nw, nh = max(1, int(w * scale)), max(1, int(h * scale))
+                    frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                    img = Image.fromarray(frame_rgb).resize((nw, nh), Image.LANCZOS)
+                    photo = ImageTk.PhotoImage(img)
+                    self.camera_label.configure(image=photo, text="")
+                    self._photo_ref = photo
 
-                if self.training_active:
-                    elapsed = int(time.time() - self.session_start)
-                    m, s = divmod(elapsed, 60)
-                    self.timer_lbl.configure(text=f"{m:02d}:{s:02d}")
-            else:
-                if self._video_path:
-                    self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-
-        self.root.after(30, self._update_camera)
+                    if self.training_active:
+                        elapsed = int(time.time() - self.session_start)
+                        m, s = divmod(elapsed, 60)
+                        self.timer_lbl.configure(text=f"{m:02d}:{s:02d}")
+                else:
+                    if self._video_path:
+                        self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+        finally:
+            self.root.after(30, self._update_camera)
 
     def _update_ui_from_result(self, result: dict):
         score = result.get("score")
