@@ -29,8 +29,21 @@ env/
 
 # Database
 *.db
+*.db.backup-*
 *.sqlite
 *.sqlite3
+
+# Testing
+.coverage
+htmlcov/
+.pytest_cache/
+.mypy_cache/
+
+# Git worktrees (project-local isolation)
+.worktrees/
+
+# Local sisyphus plans and analysis
+.sisyphus/
 
 # OS
 Thumbs.db
