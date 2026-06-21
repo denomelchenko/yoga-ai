@@ -1,7 +1,3 @@
-# pose_engine.py
-# Silnik detekcji pozy — MediaPipe + obliczanie kątów stawów.
-# Ten moduł NICZEGO nie wyświetla, tylko zwraca dane numeryczne.
-
 import cv2
 import mediapipe as mp
 import numpy as np
@@ -22,20 +18,14 @@ class PoseEngine:
         self.mp_draw = mp.solutions.drawing_utils
         self.mp_style = mp.solutions.drawing_styles
 
-        # min_detection_confidence — próg pewności przy pierwszym wykryciu osoby
-        # min_tracking_confidence  — próg pewności przy śledzeniu (szybsze niż redetekcja)
         self.pose = self.mp_pose.Pose(
             min_detection_confidence=0.6,
             min_tracking_confidence=0.5,
             model_complexity=1,          # 0=lekki, 1=standardowy, 2=ciężki
         )
 
-        self.active_pose_name = None     # nazwa aktywnie ćwiczonej pozy
-        self.last_landmarks = None       # ostatnio wykryte punkty (do rysowania)
-
-    # ------------------------------------------------------------------
-    # Publiczne API
-    # ------------------------------------------------------------------
+        self.active_pose_name = None
+        self.last_landmarks = None
 
     def set_pose(self, pose_name: str):
         """Ustaw, która poza jest aktualnie ćwiczona."""
@@ -70,11 +60,8 @@ class PoseEngine:
         if not results.pose_landmarks:
             return output
 
-        output["detected"] = True
-        self.last_landmarks = results.pose_landmarks
         landmarks = results.pose_landmarks.landmark
 
-        # Narysuj szkielet na klatce
         annotated = frame.copy()
         self.mp_draw.draw_landmarks(
             annotated,
@@ -82,14 +69,21 @@ class PoseEngine:
             self.mp_pose.POSE_CONNECTIONS,
             landmark_drawing_spec=self.mp_style.get_default_pose_landmarks_style(),
         )
+
+        if not self._check_body_visible(landmarks):
+            output["frame"] = annotated
+            output["tip"] = "Pokaż całe ciało"
+            return output
+
         output["frame"] = annotated
+        output["detected"] = True
+        self.last_landmarks = results.pose_landmarks.landmark
 
         # Jeśli nie wybrano pozy — tylko rysuj szkielet
         if not self.active_pose_name or self.active_pose_name not in YOGA_POSES:
             output["tip"] = "Wybierz pozę aby zacząć analizę"
             return output
 
-        # Analiza kątów dla aktywnej pozy
         pose_def = YOGA_POSES[self.active_pose_name]
         joint_results = {}
         errors = []
@@ -98,7 +92,6 @@ class PoseEngine:
             a_idx, b_idx, c_idx = config["points"]
             h, w, _ = frame.shape
 
-            # Pobierz współrzędne w pikselach
             a = (landmarks[a_idx].x * w, landmarks[a_idx].y * h)
             b = (landmarks[b_idx].x * w, landmarks[b_idx].y * h)
             c = (landmarks[c_idx].x * w, landmarks[c_idx].y * h)
@@ -121,7 +114,6 @@ class PoseEngine:
                 "max": config["max"],
             }
 
-            # Narysuj kąt na klatce
             bx, by = int(b[0]), int(b[1])
             color = (0, 220, 0) if ok else (0, 60, 255)
             cv2.circle(annotated, (bx, by), 10, color, -1)
@@ -131,7 +123,6 @@ class PoseEngine:
         output["frame"] = annotated
         output["joint_angles"] = joint_results
 
-        # Score: procent stawów w normie
         total = len(joint_results)
         good = sum(1 for v in joint_results.values() if v["ok"])
         output["score"] = int((good / total) * 100) if total > 0 else 0
@@ -139,16 +130,8 @@ class PoseEngine:
 
         return output
 
-    # ------------------------------------------------------------------
-    # Prywatne
-    # ------------------------------------------------------------------
-
     @staticmethod
     def _calc_angle(a, b, c) -> float:
-        """
-        Oblicza kąt (w stopniach) w punkcie B, między wektorami BA i BC.
-        Używa arctan2 — dokładniejsze niż arccos (unika problemów z arccos(-1)).
-        """
         a, b, c = np.array(a), np.array(b), np.array(c)
         radians = (
             np.arctan2(c[1] - b[1], c[0] - b[0])
@@ -156,6 +139,14 @@ class PoseEngine:
         )
         angle = abs(np.degrees(radians))
         return 360 - angle if angle > 180 else angle
+
+    def _check_body_visible(self, landmarks) -> bool:
+        required_indices = [11, 12, 23, 24, 27, 28, 31, 32]
+        visible_count = 0
+        for idx in required_indices:
+            if landmarks[idx].visibility > 0.5:
+                visible_count += 1
+        return visible_count >= 4
 
     def release(self):
         """Zwolnij zasoby MediaPipe."""
