@@ -1,10 +1,13 @@
-# requirements.txt
-# Zainstaluj jedną komendą:
-#   pip install -r requirements.txt
+# YogaAI — zależności
+# pip install -r requirements.txt
 
-opencv-python>=4.8.0       # kamera + przetwarzanie klatek
-mediapipe>=0.10.0          # detekcja punktów ciała (33 punkty)
-Pillow>=10.0.0             # konwersja klatek OpenCV → tkinter
-pyttsx3>=2.90              # synteza mowy (offline TTS)
-matplotlib>=3.7.0          # wykresy w historii treningów
-numpy>=1.24.0              # obliczenia kątów (już zależność mediapipe)
+opencv-python>=4.8.0
+mediapipe>=0.10.0
+Pillow>=10.0.0
+pyttsx3>=2.90
+matplotlib>=3.7.0
+numpy>=1.24.0
+
+# Testy
+pytest>=7.4.0
+pytest-cov>=4.1.0
