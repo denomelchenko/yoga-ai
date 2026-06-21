@@ -336,7 +336,9 @@ class YogaApp:
         duration = int(time.time() - self.session_start)
 
         if duration >= 3 and self.session_scores:
-            self.db.save_session(self.active_pose, duration, self.session_scores)
+            best = max(self.session_scores)
+            notes = f"{len(self.session_scores)} klatek, najlepszy: {best}%"
+            self.db.save_session(self.active_pose, duration, self.session_scores, notes=notes)
             avg = int(sum(self.session_scores) / len(self.session_scores))
             self.voice.say(f"Koniec treningu! Twój wynik: {avg} procent")
             messagebox.showinfo(
