@@ -9,7 +9,9 @@ pip install -r requirements.txt
 
 ### 2. Uruchom aplikację
 ```bash
-python main.py
+python run.py
+# lub
+python -m yogaai
 ```
 
 ---
@@ -17,14 +19,21 @@ python main.py
 ## 🗂️ Struktura plików
 
 ```
-yogaai/
-├── main.py          ← GŁÓWNA APLIKACJA (uruchamiasz to)
-├── pose_engine.py   ← Silnik MediaPipe — detekcja + kąty
-├── yoga_poses.py    ← Definicje poz (kąty docelowe)
-├── database.py      ← Baza danych SQLite (historia treningów)
-├── voice.py         ← Głosowe wskazówki (pyttsx3)
-├── requirements.txt ← Biblioteki do zainstalowania
-└── yogaai_history.db ← Tworzy się automatycznie po 1. treningu
+yogaai_project/
+├── run.py                          # entry point
+├── src/yogaai/                     # cały production code
+│   ├── __init__.py
+│   ├── __main__.py                 # python -m yogaai
+│   ├── camera.py                   # CameraSource (opakowanie cv2.VideoCapture)
+│   ├── database.py                 # Database (SQLite, migracje, indeksy)
+│   ├── main.py                     # YogaApp — główna klasa GUI
+│   ├── pose_engine.py              # PoseEngine (MediaPipe, kąty)
+│   ├── voice.py                    # VoiceCoach (TTS)
+│   └── yoga_poses.py               # Definicje poz
+├── tests/                          # testy (pytest)
+├── requirements.txt
+├── requirements-dev.txt
+└── yogaai_history.db               # tworzy się automatycznie po 1. treningu
 ```
 
 ---
@@ -36,7 +45,7 @@ yogaai/
    │
    │  klatka 30fps
    ▼
-[OpenCV — cv2.VideoCapture]
+[CameraSource — cv2.VideoCapture]
    │
    │  numpy array (obraz BGR)
    ▼
@@ -77,6 +86,15 @@ Jeśli kąt jest poza zakresem → czerwony kolor + wskazówka głosowa.
 
 ---
 
+## 🧪 Testy
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest tests/ -v
+```
+
+---
+
 ## 🔧 Wymagania systemowe
 
 - **Python 3.10+**
@@ -98,12 +116,14 @@ Na Windows: Ustawienia → Mowa → Dodaj głosy → Polski.
 
 ## ➕ Jak dodać nową pozę?
 
-W pliku `yoga_poses.py` dodaj nowy wpis do słownika `YOGA_POSES`:
+W pliku `src/yogaai/yoga_poses.py` dodaj nowy wpis do słownika `YOGA_POSES`:
 
 ```python
 "🌙 Półksiężyc (Ardha Chandrasana)": {
     "description": "Balans na jednej nodze, tułów poziomo, ręce otwarte",
     "hold_seconds": 30,
+    "difficulty": "zaawansowany",
+    "camera_note": "Całe ciało w kadrze",
     "joints": {
         "Prawe kolano": {
             "points": [MP["right_hip"], MP["right_knee"], MP["right_ankle"]],
