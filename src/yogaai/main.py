@@ -139,7 +139,6 @@ class YogaApp:
                                  font=FONT_N, width=30)
         pose_menu.pack(padx=14, pady=(0, 6))
         pose_menu.bind("<<ComboboxSelected>>", self._on_pose_changed)
-        pose_menu.bind("<ButtonPress-1>", lambda e: self.root.grab_release(), add="+")
 
         self.desc_lbl = tk.Label(parent, text="", font=FONT_S, bg=SURFACE,
                                  fg=MUTED, wraplength=260, justify=tk.LEFT)
