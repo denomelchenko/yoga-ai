@@ -401,6 +401,48 @@ class YogaApp:
 
         tree.pack(fill=tk.BOTH, expand=True, padx=16, pady=(0, 10))
 
+        stats = self.db.get_stats_by_pose()
+        if stats:
+            stats_frame = tk.LabelFrame(
+                win, text="Statystyki wg pozy", bg=BG, fg=ACCENT,
+                font=FONT_N, bd=1, relief=tk.GROOVE, labelanchor="n",
+            )
+            stats_frame.pack(fill=tk.X, padx=16, pady=(0, 6))
+            for pose_name, s in list(stats.items())[:8]:
+                row = tk.Frame(stats_frame, bg=BG)
+                row.pack(fill=tk.X, padx=8, pady=2)
+                tk.Label(row, text=pose_name[:28], font=FONT_S, bg=BG, fg=TEXT,
+                         width=28, anchor="w").pack(side=tk.LEFT)
+                tk.Label(
+                    row,
+                    text=f"sesji: {s['count']}  •  śr.: {int(s['avg_score'])}%  •  "
+                         f"max: {s['best_score']}%  •  {s['total_minutes']} min",
+                    font=FONT_S, bg=BG, fg=MUTED,
+                ).pack(side=tk.LEFT, padx=8)
+
+        def _delete_selected():
+            selection = tree.selection()
+            if not selection:
+                messagebox.showinfo("Usuń", "Zaznacz sesję do usunięcia.")
+                return
+            for item in selection:
+                values = tree.item(item, "values")
+                rows = self.db.get_history(100)
+                match = None
+                for r in rows:
+                    d = r["duration_s"]
+                    duration_str = f"{d // 60}m {d % 60}s"
+                    pose_short = r["pose_name"].split(" ", 1)[-1][:22]
+                    if (str(r["date"]), str(pose_short), duration_str,
+                            f"{r['avg_score']}%", f"{r['max_score']}%") == tuple(values):
+                        match = r["id"]
+                        break
+                if match and self.db.delete_session(match):
+                    tree.delete(item)
+        tk.Button(win, text="Usuń zaznaczone", command=_delete_selected,
+                  bg=ACCENT, fg="#fff", font=FONT_N, relief=tk.FLAT,
+                  padx=12, pady=4).pack(pady=(0, 10))
+
         try:
             # matplotlib.use("Agg") was called at module level; just import pyplot
             import matplotlib.pyplot as plt
