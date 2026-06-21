@@ -3,11 +3,36 @@ from tkinter import ttk, messagebox, filedialog
 import cv2
 from PIL import Image, ImageTk
 import time
+import os
 
 from yogaai.database import Database
 from yogaai.pose_engine import PoseEngine
 from yogaai.voice import VoiceCoach
 from yogaai.yoga_poses import YOGA_POSES
+
+MAX_VIDEO_SIZE = 500 * 1024 * 1024  # 500 MB cap to prevent DoS via huge files
+
+
+def _validate_video_path(path):
+    """Validate a video file path before opening with OpenCV.
+
+    Rejects: empty/None paths, missing files, special files (/dev/zero,
+    /dev/random, FIFOs), files under 1KB (likely corrupt), files over
+    500MB (DoS protection). Returns the path on success, None on failure.
+    """
+    if not path:
+        return None
+    if not os.path.isfile(path):
+        return None
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        return None
+    if size > MAX_VIDEO_SIZE:
+        return None
+    if size < 1024:
+        return None
+    return path
 
 # ── Kolory UI ─────────────────────────────────────────────────────────────────
 BG        = "#0f1117"
@@ -402,20 +427,25 @@ class YogaApp:
                 ("All files", "*.*")
             ]
         )
-        if path:
-            if self.cap:
-                self.cap.release()
-            self.camera_label.configure(text="Ładowanie wideo...")
-            self._video_path = path
-            self._camera_id = 0
-            self.cap = cv2.VideoCapture(path)
-            if self.cap.isOpened():
-                self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 800)
-                self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 600)
-            else:
-                self._video_path = None
-                self._start_camera(self._camera_id)
-                messagebox.showerror("YogaAI", "Nie można otworzyć pliku wideo!")
+        if not path:
+            return
+        if _validate_video_path(path) is None:
+            messagebox.showerror(
+                "YogaAI",
+                f"Nie można otworzyć pliku:\n{path}\n\n"
+                f"Plik uszkodzony, za duży lub nie istnieje.",
+            )
+            return
+        if self.cap:
+            self.cap.release()
+        self.camera_label.configure(text="Ładowanie wideo...")
+        self._video_path = path
+        self._camera_id = 0
+        self.cap = cv2.VideoCapture(path)
+        if not self.cap.isOpened():
+            self._video_path = None
+            self._start_camera(self._camera_id)
+            messagebox.showerror("YogaAI", "Nie można otworzyć pliku wideo!")
 
     def _switch_camera(self):
         self._video_path = None
