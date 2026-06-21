@@ -13,12 +13,13 @@ class PoseEngine:
     4. Zwrócenie wyniku (score 0-100) i wskazówek
     """
 
-    def __init__(self):
+    def __init__(self, pose_definitions=None):
         self.mp_pose = mp.solutions.pose
         self.mp_draw = mp.solutions.drawing_utils
         self.mp_style = mp.solutions.drawing_styles
 
         self._pose = None  # lazy: instantiated on first use of .pose property
+        self.pose_definitions = pose_definitions if pose_definitions is not None else YOGA_POSES
         self.active_pose_name = None
         self.last_landmarks = None
 
@@ -35,7 +36,7 @@ class PoseEngine:
 
     def set_pose(self, pose_name: str):
         """Ustaw, która poza jest aktualnie ćwiczona."""
-        if pose_name not in YOGA_POSES:
+        if pose_name not in self.pose_definitions:
             raise ValueError(f"Unknown pose: {pose_name}")
         self.active_pose_name = pose_name
 
@@ -87,11 +88,11 @@ class PoseEngine:
         self.last_landmarks = results.pose_landmarks.landmark
 
         # Jeśli nie wybrano pozy — tylko rysuj szkielet
-        if not self.active_pose_name or self.active_pose_name not in YOGA_POSES:
+        if not self.active_pose_name or self.active_pose_name not in self.pose_definitions:
             output["tip"] = "Wybierz pozę aby zacząć analizę"
             return output
 
-        pose_def = YOGA_POSES[self.active_pose_name]
+        pose_def = self.pose_definitions[self.active_pose_name]
         joint_results = {}
         errors = []
 
