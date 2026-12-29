@@ -1,7 +1,3 @@
-# Development dependencies for YogaAI.
-# Install with: pip install -r requirements-dev.txt
 -r requirements.txt
-
-pytest>=7.4.0
-pytest-cov>=4.1.0
-pytest-mock>=3.11.0
+pytest>=7.4
+pytest-cov>=4.1

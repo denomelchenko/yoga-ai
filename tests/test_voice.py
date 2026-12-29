@@ -1,14 +1,14 @@
-"""Testy modułu voice.py."""
-
+import threading
 import time
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import patch, MagicMock
-from yogaai.voice import VoiceCoach
+
+from yogaai.voice import VoiceCoach, is_polish_voice
 
 
 class TestVoiceCoachInit:
-    """Testy inicjalizacji VoiceCoach."""
-
     @patch("yogaai.voice.pyttsx3")
     def test_creates_instance(self, mock_tts):
         coach = VoiceCoach()
@@ -25,8 +25,6 @@ class TestVoiceCoachInit:
 
 
 class TestSay:
-    """Testy dodawania komunikatów do kolejki."""
-
     @patch("yogaai.voice.pyttsx3")
     def test_say_adds_to_queue(self, mock_tts):
         coach = VoiceCoach()
@@ -78,8 +76,6 @@ class TestSay:
 
 
 class TestEnableDisable:
-    """Testy włączania/wyłączania głosu."""
-
     @patch("yogaai.voice.pyttsx3")
     def test_disable_prevents_say(self, mock_tts):
         coach = VoiceCoach()
@@ -111,8 +107,6 @@ class TestEnableDisable:
 
 
 class TestClearQueue:
-    """Testy czyszczenia kolejki."""
-
     @patch("yogaai.voice.pyttsx3")
     def test_clear_queue(self, mock_tts):
         coach = VoiceCoach()
@@ -125,32 +119,7 @@ class TestClearQueue:
         coach.stop()
 
 
-class TestGetVoiceInfo:
-    """Testy informacji o głosie."""
-
-    @patch("yogaai.voice.pyttsx3")
-    def test_get_voice_info_default(self, mock_tts):
-        # Configure mock so the worker's getProperty('voices') returns a real
-        # list of voice objects with string names.
-        fake_voice = MagicMock()
-        fake_voice.id = "en-US"
-        fake_voice.name = "Default Test Voice"
-        engine = MagicMock()
-        engine.getProperty.return_value = [fake_voice]
-        mock_tts.init.return_value = engine
-
-        coach = VoiceCoach()
-        # Synchronously call get_voice_info — it returns the default before
-        # the worker overwrites it, then again after to confirm both states
-        # produce strings.
-        assert isinstance(coach.get_voice_info(), str)
-        coach._thread.join(timeout=2.0)
-        assert isinstance(coach.get_voice_info(), str)
-
-
 class TestStop:
-    """Testy zatrzymywania."""
-
     @patch("yogaai.voice.pyttsx3")
     def test_stop_sets_flag(self, mock_tts):
         coach = VoiceCoach()
@@ -158,14 +127,71 @@ class TestStop:
         assert coach._running is False
 
     @patch("yogaai.voice.pyttsx3")
-    def test_stop_sends_sentinel(self, mock_tts):
-        # stop() places a None sentinel in the queue. After stop returns
-        # (with the join() fix) the worker has consumed it, so the queue
-        # is empty — that's the new contract: queue drained, worker dead.
+    def test_stop_ends_the_worker(self, mock_tts):
         coach = VoiceCoach()
         coach.stop()
-        # Worker must be dead (proves join ran)
         assert not coach._thread.is_alive()
-        # Queue may be empty (worker drained) or have items — but it must
-        # not still hold the sentinel. We can't easily assert that without
-        # mocking internals; instead just ensure no exception on stop.
+
+
+@patch("yogaai.voice.pyttsx3")
+def test_stop_waits_for_the_current_sentence(mock_tts):
+    engine = MagicMock()
+    engine.runAndWait = lambda: time.sleep(0.4)
+    mock_tts.init.return_value = engine
+
+    coach = VoiceCoach()
+    coach.say("test")
+    time.sleep(0.05)
+    started = time.time()
+    coach.stop()
+
+    assert time.time() - started >= 0.3
+    assert not coach._thread.is_alive()
+
+
+@patch("yogaai.voice.pyttsx3")
+def test_stop_returns_quickly_when_tts_is_unavailable(mock_tts):
+    mock_tts.init.side_effect = RuntimeError("no audio device")
+    coach = VoiceCoach()
+    started = time.time()
+    coach.stop()
+    assert time.time() - started < 1.0
+    assert not coach._thread.is_alive()
+
+
+@patch("yogaai.voice.pyttsx3")
+def test_say_from_many_threads_loses_nothing(mock_tts):
+    engine = MagicMock()
+    engine.runAndWait = lambda: time.sleep(0.5)
+    mock_tts.init.return_value = engine
+    coach = VoiceCoach()
+
+    threads = [threading.Thread(target=coach.say, args=(f"msg-{i}", True)) for i in range(10)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    queued = coach._queue.qsize()
+    coach.clear_queue()
+    coach.stop()
+    assert queued >= 9
+
+
+@patch("yogaai.voice.pyttsx3")
+def test_say_after_stop_does_not_raise(mock_tts):
+    coach = VoiceCoach()
+    coach.stop()
+    coach.say("after stop")
+
+
+@pytest.mark.parametrize("voice_id, name, languages, expected", [
+    ("com.apple.speech.synthesis.voice.Alex", "Alex", ["en_US"], False),
+    ("com.apple.voice.compact.pl-PL.Zosia", "Zosia", ["pl_PL"], True),
+    (r"HKEY_LOCAL_MACHINE\SOFTWARE\TTS_MS_PL-PL_PAULINA_11.0", "Paulina", [], True),
+    ("zlw/pl", "Polish", [b"\x05pl"], True),
+    ("gmw/en", "English", [b"\x02en"], False),
+])
+def test_polish_voice_detection(voice_id, name, languages, expected):
+    voice = SimpleNamespace(id=voice_id, name=name, languages=languages)
+    assert is_polish_voice(voice) is expected

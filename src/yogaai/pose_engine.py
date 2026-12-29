@@ -1,31 +1,30 @@
 import cv2
 import mediapipe as mp
 import numpy as np
+
 from yogaai.yoga_poses import YOGA_POSES
+
+# shoulders, hips, knees, ankles
+BODY_LANDMARKS = (11, 12, 23, 24, 25, 26, 27, 28)
+MIN_VISIBLE_LANDMARKS = 4
+VISIBILITY_THRESHOLD = 0.5
 
 
 class PoseEngine:
-    """
-    Odpowiada za:
-    1. Inicjalizację MediaPipe Pose
-    2. Przetworzenie klatki kamery → 33 punkty ciała
-    3. Obliczenie kątów dla aktywnej pozy
-    4. Zwrócenie wyniku (score 0-100) i wskazówek
-    """
+    """Finds body landmarks in a frame and scores them against the active pose."""
 
     def __init__(self, pose_definitions=None):
         self.mp_pose = mp.solutions.pose
         self.mp_draw = mp.solutions.drawing_utils
         self.mp_style = mp.solutions.drawing_styles
 
-        self._pose = None  # lazy: instantiated on first use of .pose property
+        self._pose = None
         self.pose_definitions = pose_definitions if pose_definitions is not None else YOGA_POSES
         self.active_pose_name = None
-        self.last_landmarks = None
 
     @property
     def pose(self):
-        """Lazily create the MediaPipe Pose detector on first use."""
+        # loading the model takes a second or two, so don't do it at startup
         if self._pose is None:
             self._pose = self.mp_pose.Pose(
                 min_detection_confidence=0.6,
@@ -35,28 +34,23 @@ class PoseEngine:
         return self._pose
 
     def set_pose(self, pose_name: str):
-        """Ustaw, która poza jest aktualnie ćwiczona."""
         if pose_name not in self.pose_definitions:
             raise ValueError(f"Unknown pose: {pose_name}")
         self.active_pose_name = pose_name
 
     def process_frame(self, frame: np.ndarray) -> dict:
-        """
-        Główna metoda — przetwarza jedną klatkę z kamery.
+        """Analyse one BGR frame.
 
-        Zwraca słownik:
-        {
-            "frame":        klatka z narysowanym szkieletem,
-            "detected":     True/False — czy znaleziono człowieka,
-            "score":        0-100 — jak dobrze wykonana poza (None jeśli nie ma pozy),
-            "joint_angles": { "Lewe kolano": {"angle": 87.3, "ok": True, "tip": ""}, ... },
-            "tip":          ogólna wskazówka tekstowa,
-        }
+        Returns a dict with:
+            frame         the frame, with the skeleton drawn if someone was found
+            detected      whether a usable body was found
+            score         0-100, or None if there is nothing to score
+            joint_angles  {joint name: {angle, ok, tip, min, max}}
+            tip           the message to show the user
         """
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        rgb.flags.writeable = False
+        rgb.flags.writeable = False  # lets MediaPipe skip a copy
         results = self.pose.process(rgb)
-        rgb.flags.writeable = True
 
         output = {
             "frame": frame,
@@ -70,7 +64,6 @@ class PoseEngine:
             return output
 
         landmarks = results.pose_landmarks.landmark
-
         if not self._check_body_visible(landmarks):
             output["tip"] = "Pokaż całe ciało"
             return output
@@ -82,39 +75,30 @@ class PoseEngine:
             self.mp_pose.POSE_CONNECTIONS,
             landmark_drawing_spec=self.mp_style.get_default_pose_landmarks_style(),
         )
-
         output["frame"] = annotated
         output["detected"] = True
-        self.last_landmarks = results.pose_landmarks.landmark
 
-        # Jeśli nie wybrano pozy — tylko rysuj szkielet
-        if not self.active_pose_name or self.active_pose_name not in self.pose_definitions:
-            output["tip"] = "Wybierz pozę aby zacząć analizę"
+        if self.active_pose_name is None:
+            output["tip"] = "Wybierz pozę, aby zacząć analizę"
             return output
 
-        pose_def = self.pose_definitions[self.active_pose_name]
-        joint_results = {}
+        height, width = frame.shape[:2]
         errors = []
-
-        for joint_name, config in pose_def["joints"].items():
-            a_idx, b_idx, c_idx = config["points"]
-            h, w, _ = frame.shape
-
-            a = (landmarks[a_idx].x * w, landmarks[a_idx].y * h)
-            b = (landmarks[b_idx].x * w, landmarks[b_idx].y * h)
-            c = (landmarks[c_idx].x * w, landmarks[c_idx].y * h)
-
+        for joint_name, config in self.pose_definitions[self.active_pose_name]["joints"].items():
+            a, b, c = ((landmarks[i].x * width, landmarks[i].y * height)
+                       for i in config["points"])
             angle = self._calc_angle(a, b, c)
-            ok = config["min"] <= angle <= config["max"]
+
             tip = ""
             if angle < config["min"]:
                 tip = config["tip_low"]
-                errors.append(tip)
             elif angle > config["max"]:
                 tip = config["tip_high"]
-                errors.append(tip)
+            ok = config["min"] <= angle <= config["max"]
+            if not ok:
+                errors.append(tip or f"Popraw ustawienie: {joint_name}")
 
-            joint_results[joint_name] = {
+            output["joint_angles"][joint_name] = {
                 "angle": round(angle, 1),
                 "ok": ok,
                 "tip": tip,
@@ -122,48 +106,31 @@ class PoseEngine:
                 "max": config["max"],
             }
 
-            bx, by = int(b[0]), int(b[1])
+            x, y = int(b[0]), int(b[1])
             color = (0, 220, 0) if ok else (0, 60, 255)
-            cv2.circle(annotated, (bx, by), 10, color, -1)
-            cv2.putText(annotated, f"{angle:.0f}°", (bx + 12, by - 12),
+            cv2.circle(annotated, (x, y), 10, color, -1)
+            # no degree sign: OpenCV's Hershey fonts render it as "??"
+            cv2.putText(annotated, f"{angle:.0f}", (x + 12, y - 12),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.65, color, 2)
 
-        output["frame"] = annotated
-        output["joint_angles"] = joint_results
-
-        total = len(joint_results)
-        good = sum(1 for v in joint_results.values() if v["ok"])
-        output["score"] = int((good / total) * 100) if total > 0 else 0
-        output["tip"] = errors[0] if errors else "✅ Świetna poza! Trzymaj!"
-
+        joints = output["joint_angles"].values()
+        output["score"] = int(100 * sum(j["ok"] for j in joints) / len(joints)) if joints else 0
+        output["tip"] = errors[0] if errors else "Świetna poza, trzymaj!"
         return output
 
     @staticmethod
     def _calc_angle(a, b, c) -> float:
-        a, b, c = np.array(a), np.array(b), np.array(c)
-        radians = (
-            np.arctan2(c[1] - b[1], c[0] - b[0])
-            - np.arctan2(a[1] - b[1], a[0] - b[0])
-        )
+        """Angle ABC in degrees, always in the 0-180 range."""
+        radians = (np.arctan2(c[1] - b[1], c[0] - b[0])
+                   - np.arctan2(a[1] - b[1], a[0] - b[0]))
         angle = abs(np.degrees(radians))
-        return 360 - angle if angle > 180 else angle
+        return float(360 - angle if angle > 180 else angle)
 
     def _check_body_visible(self, landmarks) -> bool:
-        required_indices = [11, 12, 23, 24, 25, 26, 27, 28]
-        visible_count = 0
-        for idx in required_indices:
-            if landmarks[idx].visibility > 0.5:
-                visible_count += 1
-        return visible_count >= 4
+        visible = sum(landmarks[i].visibility > VISIBILITY_THRESHOLD for i in BODY_LANDMARKS)
+        return visible >= MIN_VISIBLE_LANDMARKS
 
     def release(self):
-        """Zwolnij zasoby MediaPipe."""
         if self._pose is not None:
             self._pose.close()
             self._pose = None
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        self.release()

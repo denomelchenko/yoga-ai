@@ -1,13 +1,7 @@
-# YogaAI — zależności
-# pip install -r requirements.txt
-
-opencv-python>=4.8.0
-mediapipe>=0.10.0
-Pillow>=10.0.0
+# MediaPipe releases after 0.10.21 dropped the mp.solutions API used here
+mediapipe>=0.10.9,<=0.10.21
+opencv-python>=4.8,<4.12
+numpy>=1.24,<2
+Pillow>=10.0
 pyttsx3>=2.90
-matplotlib>=3.7.0
-numpy>=1.24.0
-
-# Testy
-pytest>=7.4.0
-pytest-cov>=4.1.0
+matplotlib>=3.7

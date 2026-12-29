@@ -1,49 +1,30 @@
-# Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
 build/
-develop-eggs/
 dist/
-downloads/
-egg-info/
-*.egg
 *.egg-info/
- MANIFEST
 
-# Virtual environments
 .venv/
 venv/
-ENV/
 env/
 
-# IDE
 .idea/
 .vscode/
 *.swp
-*.swo
-*~
 .DS_Store
+Thumbs.db
 
-# Database
 *.db
+*.db-shm
+*.db-wal
 *.db.backup-*
 *.sqlite
 *.sqlite3
 
-# Testing
 .coverage
 htmlcov/
 .pytest_cache/
 .mypy_cache/
 
-# Git worktrees (project-local isolation)
 .worktrees/
-
-# Local sisyphus plans and analysis
 .sisyphus/
-
-# OS
-Thumbs.db

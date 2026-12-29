@@ -1,12 +1,11 @@
-"""Testy modułu database.py."""
+from pathlib import Path
 
 import pytest
-from yogaai.database import Database
+
+from yogaai.database import DEFAULT_DB_PATH, Database
 
 
 class TestDatabaseInit:
-    """Testy inicjalizacji bazy danych."""
-
     def test_creates_database_file(self, tmp_path):
         db_path = str(tmp_path / "test.db")
         db = Database(db_path)
@@ -39,8 +38,6 @@ class TestDatabaseInit:
 
 
 class TestSaveSession:
-    """Testy zapisywania sesji."""
-
     def test_save_session_returns_id(self, mem_db):
         session_id = mem_db.save_session("Wojownik I", 30, [80, 90, 85])
         assert session_id is not None
@@ -72,8 +69,6 @@ class TestSaveSession:
 
 
 class TestGetHistory:
-    """Testy pobierania historii."""
-
     def test_empty_history(self, mem_db):
         history = mem_db.get_history()
         assert history == []
@@ -107,8 +102,6 @@ class TestGetHistory:
 
 
 class TestGetSession:
-    """Testy pobierania pojedynczej sesji."""
-
     def test_get_existing_session(self, mem_db):
         sid = mem_db.save_session("Test", 20, [75])
         session = mem_db.get_session(sid)
@@ -121,8 +114,6 @@ class TestGetSession:
 
 
 class TestDeleteSession:
-    """Testy usuwania sesji."""
-
     def test_delete_existing(self, mem_db):
         sid = mem_db.save_session("Test", 10, [50])
         assert mem_db.delete_session(sid) is True
@@ -133,8 +124,6 @@ class TestDeleteSession:
 
 
 class TestStatsByPose:
-    """Testy statystyk."""
-
     def test_empty_stats(self, mem_db):
         stats = mem_db.get_stats_by_pose()
         assert stats == {}
@@ -156,8 +145,6 @@ class TestStatsByPose:
 
 
 class TestSessionCount:
-    """Testy licznika sesji."""
-
     def test_count_empty(self, mem_db):
         assert mem_db.session_count() == 0
 
@@ -168,8 +155,6 @@ class TestSessionCount:
 
 
 class TestClearHistory:
-    """Testy czyszczenia historii."""
-
     def test_clear(self, mem_db):
         mem_db.save_session("A", 10, [50])
         mem_db.save_session("B", 10, [60])
@@ -178,8 +163,6 @@ class TestClearHistory:
 
 
 class TestMigrations:
-    """Testy systemu migracji."""
-
     def test_idempotent_migration(self, tmp_path):
         db_path = str(tmp_path / "test.db")
         db1 = Database(db_path)
@@ -200,3 +183,42 @@ class TestMigrations:
         db2 = Database(":memory:")
         assert db2.session_count() == 0
         db2.close()
+
+
+class TestEdgeCases:
+    def test_unicode_pose_name_round_trips(self, mem_db):
+        name = "Pozycja testowa (ąęćłńóśźż)"
+        sid = mem_db.save_session(name, 30, [80])
+        assert mem_db.get_session(sid)["pose_name"] == name
+
+    def test_zero_duration(self, mem_db):
+        sid = mem_db.save_session("Quick", 0, [80])
+        assert mem_db.get_session(sid)["duration_s"] == 0
+
+
+def test_emoji_prefixes_are_removed_from_old_history(tmp_path):
+    path = str(tmp_path / "old.db")
+    db = Database(path)
+    old_names = ["\U0001F9D8 Góra (Tadasana)", "\u2694\ufe0f Wojownik I (Virabhadrasana I)",
+                 "\U0001F333 Drzewo (Vrksasana)"]
+    for name in old_names:
+        db.save_session(name, 10, [50])
+    db._get_conn().execute("UPDATE _meta SET value = '2' WHERE key = 'schema_version'")
+    db._get_conn().commit()
+    db.close()
+
+    db = Database(path)
+    names = sorted(row["pose_name"] for row in db.get_history())
+    db.close()
+    assert names == ["Drzewo (Vrksasana)", "Góra (Tadasana)",
+                     "Wojownik I (Virabhadrasana I)"]
+
+
+def test_default_db_lives_in_project_root():
+    project_root = Path(__file__).resolve().parent.parent
+    assert Path(DEFAULT_DB_PATH).resolve() == project_root / "yogaai_history.db"
+
+
+def test_pose_stats_report_the_best_session_average(mem_db):
+    mem_db.save_session("Drzewo", 10, [20, 100])
+    assert mem_db.get_stats_by_pose()["Drzewo"]["best_score"] == 60

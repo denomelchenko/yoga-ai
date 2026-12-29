@@ -1,28 +1,8 @@
-"""
-Moduł bazy danych — SQLite z migracjami i indeksami.
-
-Użycie:
-    from yogaai.database import Database
-
-    db = Database()                     # domyślny plik yogaai_history.db
-    db = Database(":memory:")           # baza w pamięci (do testów)
-    db = Database("/path/to/file.db")   # własna ścieżka
-
-    db.save_session("Wojownik I", 45, [80, 90, 85])
-    sessions = db.get_history(30)
-    stats = db.get_stats_by_pose()
-    db.clear_history()
-    db.close()
-"""
-
-import sqlite3
 import os
+import sqlite3
 from datetime import datetime
-from typing import Optional
 
 DEFAULT_DB_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "yogaai_history.db")
-
-SCHEMA_VERSION = 2
 
 MIGRATIONS = {
     1: """
@@ -41,33 +21,33 @@ MIGRATIONS = {
         CREATE INDEX IF NOT EXISTS idx_sessions_pose ON sessions(pose_name);
         CREATE INDEX IF NOT EXISTS idx_sessions_score ON sessions(avg_score);
     """,
+    # pose names used to start with an emoji; strip it so old history
+    # still groups with new sessions
+    3: """
+        UPDATE sessions SET pose_name = substr(pose_name, instr(pose_name, ' ') + 1)
+        WHERE pose_name LIKE '\U0001F9D8 %'
+           OR pose_name LIKE '\u2694\ufe0f %'
+           OR pose_name LIKE '\U0001F333 %';
+    """,
 }
 
 
 class Database:
-    """Klasa bazodanowa z automatycznymi migracjami."""
+    """Training history in SQLite. The schema is migrated on open."""
 
-    def __init__(self, db_path: Optional[str] = None):
+    def __init__(self, db_path: str | None = None):
         self._db_path = db_path or DEFAULT_DB_PATH
-        self._conn: Optional[sqlite3.Connection] = None
-        self._init_connection()
+        self._conn: sqlite3.Connection | None = None
         self._migrate()
 
-    def _init_connection(self):
-        """Inicjalizuje persistentne połączenie z bazą."""
+    def _get_conn(self) -> sqlite3.Connection:
         if self._conn is None:
             self._conn = sqlite3.connect(self._db_path)
             self._conn.row_factory = sqlite3.Row
             self._conn.execute("PRAGMA journal_mode=WAL")
-            self._conn.execute("PRAGMA foreign_keys=ON")
-
-    def _get_conn(self) -> sqlite3.Connection:
-        """Zwraca persistentne połączenie."""
-        self._init_connection()
         return self._conn
 
     def _migrate(self):
-        """Uruchamia migracje kolejno, śledzi wersję schematu."""
         conn = self._get_conn()
         conn.execute("""
             CREATE TABLE IF NOT EXISTS _meta (
@@ -75,18 +55,15 @@ class Database:
                 value TEXT NOT NULL
             )
         """)
+        row = conn.execute("SELECT value FROM _meta WHERE key = 'schema_version'").fetchone()
+        current = int(row["value"]) if row else 0
 
-        row = conn.execute(
-            "SELECT value FROM _meta WHERE key = 'schema_version'"
-        ).fetchone()
-        current_version = int(row["value"]) if row else 0
-
-        for ver in sorted(MIGRATIONS.keys()):
-            if ver > current_version:
-                conn.executescript(MIGRATIONS[ver])
+        for version in sorted(MIGRATIONS):
+            if version > current:
+                conn.executescript(MIGRATIONS[version])
                 conn.execute(
-                    "INSERT OR REPLACE INTO _meta (key, value) VALUES (?, ?)",
-                    ("schema_version", str(ver)),
+                    "INSERT OR REPLACE INTO _meta (key, value) VALUES ('schema_version', ?)",
+                    (str(version),),
                 )
                 conn.commit()
 
@@ -97,110 +74,62 @@ class Database:
         scores: list[int],
         notes: str = "",
     ) -> int:
-        """Saves a completed session to the database.
+        """Store a finished session and return its id.
 
-        Args:
-            pose_name: Name of the pose (e.g. "🧘 Góra (Tadasana)").
-            duration_s: Session duration in seconds.
-            scores: List of 0-100 scores collected per frame.
-            notes: Free-form notes shown in the history view.
-
-        Returns:
-            The id of the newly inserted session row.
-
-        Raises:
-            ValueError: If ``scores`` is empty.
+        scores holds one 0-100 value per analysed frame and must not be empty.
         """
         if not scores:
             raise ValueError("Scores list cannot be empty")
 
-        avg = int(sum(scores) / len(scores))
-        best = max(scores)
-        date = datetime.now().strftime("%Y-%m-%d %H:%M")
-
-        conn = self._get_conn()
-        cursor = conn.execute(
+        cursor = self._get_conn().execute(
             "INSERT INTO sessions (date, pose_name, duration_s, avg_score, max_score, notes) "
             "VALUES (?, ?, ?, ?, ?, ?)",
-            (date, pose_name, duration_s, avg, best, notes),
+            (datetime.now().strftime("%Y-%m-%d %H:%M"), pose_name, duration_s,
+             int(sum(scores) / len(scores)), max(scores), notes),
         )
-        conn.commit()
+        self._get_conn().commit()
         return cursor.lastrowid
 
     def get_history(self, limit: int = 50) -> list[dict]:
-        """Pobiera ostatnie N sesji, od najnowszej."""
-        conn = self._get_conn()
-        rows = conn.execute(
+        rows = self._get_conn().execute(
             "SELECT * FROM sessions ORDER BY id DESC LIMIT ?", (limit,)
         ).fetchall()
         return [dict(r) for r in rows]
 
-    def get_session(self, session_id: int) -> Optional[dict]:
-        """Pobiera jedną sesję po ID."""
-        conn = self._get_conn()
-        row = conn.execute(
+    def get_session(self, session_id: int) -> dict | None:
+        row = self._get_conn().execute(
             "SELECT * FROM sessions WHERE id = ?", (session_id,)
         ).fetchone()
         return dict(row) if row else None
 
     def get_stats_by_pose(self) -> dict:
-        """
-        Statystyki pogrupowane po pozie.
-        { "Wojownik I": {"count": 5, "avg_score": 74, "total_minutes": 12}, ... }
-        """
-        conn = self._get_conn()
-        rows = conn.execute("""
+        """{pose name: {count, avg_score, best_score, total_minutes}}"""
+        rows = self._get_conn().execute("""
             SELECT
                 pose_name,
-                COUNT(*)            AS count,
+                COUNT(*)              AS count,
                 ROUND(AVG(avg_score)) AS avg_score,
-                MAX(avg_score)      AS best_score,
-                SUM(duration_s)/60  AS total_minutes
+                MAX(avg_score)        AS best_score,
+                SUM(duration_s) / 60  AS total_minutes
             FROM sessions
             GROUP BY pose_name
             ORDER BY count DESC
         """).fetchall()
         return {r["pose_name"]: dict(r) for r in rows}
 
-    def get_recent_sessions(self, days: int = 7) -> list[dict]:
-        """Pobiera sesje z ostatnich N dni."""
-        conn = self._get_conn()
-        rows = conn.execute("""
-            SELECT * FROM sessions
-            WHERE date >= date('now', ?)
-            ORDER BY id DESC
-        """, (f"-{days} days",)).fetchall()
-        return [dict(r) for r in rows]
-
     def delete_session(self, session_id: int) -> bool:
-        """Usuwa sesję po ID. Zwraca True jeśli usunięto."""
-        conn = self._get_conn()
-        cursor = conn.execute(
-            "DELETE FROM sessions WHERE id = ?", (session_id,)
-        )
-        conn.commit()
+        cursor = self._get_conn().execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+        self._get_conn().commit()
         return cursor.rowcount > 0
 
     def clear_history(self):
-        """Usuwa całą historię."""
-        conn = self._get_conn()
-        conn.execute("DELETE FROM sessions")
-        conn.commit()
+        self._get_conn().execute("DELETE FROM sessions")
+        self._get_conn().commit()
 
     def session_count(self) -> int:
-        """Zwraca liczbę zapisanych sesji."""
-        conn = self._get_conn()
-        row = conn.execute("SELECT COUNT(*) AS cnt FROM sessions").fetchone()
-        return row["cnt"]
+        return self._get_conn().execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
 
     def close(self):
-        """Zamyka połączenie."""
         if self._conn:
             self._conn.close()
             self._conn = None
-
-
-def init_db(db_path: Optional[str] = None):
-    """Funkcja pomocnicza — tworzy/aktualizuje bazę (backward compat)."""
-    db = Database(db_path)
-    db.close()

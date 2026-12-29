@@ -1,13 +1,7 @@
-
-"""Testy struktury definicji poz jogi."""
-
-import pytest
-from yogaai.yoga_poses import YOGA_POSES, MP
+from yogaai.yoga_poses import MP, YOGA_POSES, short_name
 
 
 class TestMPConstants:
-    """Testy indeksów punktów MediaPipe."""
-
     def test_all_landmarks_present(self):
         required = [
             "left_shoulder", "right_shoulder",
@@ -21,7 +15,6 @@ class TestMPConstants:
             assert name in MP, f"Missing landmark: {name}"
 
     def test_landmark_indices_in_valid_range(self):
-        """MediaPipe Pose ma 33 punkty (0-32)."""
         for name, idx in MP.items():
             assert 0 <= idx <= 32, f"{name} has invalid index {idx}"
 
@@ -31,8 +24,6 @@ class TestMPConstants:
 
 
 class TestPoseDefinitions:
-    """Testy struktury każdej pozy."""
-
     def test_poses_exist(self):
         assert len(YOGA_POSES) > 0, "No poses defined"
 
@@ -72,28 +63,27 @@ class TestPoseDefinitions:
                     f"Pose '{pose_name}', joint '{joint_name}': min >= max"
 
     def test_angle_ranges_reasonable(self):
-        """Kąty powinny być w zakresie 0-360."""
-        for pose_name, pose in YOGA_POSES.items():
-            for joint_name, joint in pose["joints"].items():
+        for pose in YOGA_POSES.values():
+            for joint in pose["joints"].values():
                 assert 0 <= joint["min"] <= 360
                 assert 0 <= joint["max"] <= 360
 
     def test_tips_are_nonempty_strings(self):
-        for pose_name, pose in YOGA_POSES.items():
-            for joint_name, joint in pose["joints"].items():
+        for pose in YOGA_POSES.values():
+            for joint in pose["joints"].values():
                 assert isinstance(joint["tip_low"], str) and len(joint["tip_low"]) > 0
-                # tip_high moze byc puste gdy max >= 185 (kat nigdy nie przekroczy 180)
                 assert isinstance(joint["tip_high"], str)
 
 
 class TestPoseNames:
-    """Testy nazw poz."""
-
-    def test_all_poses_have_unique_names(self):
-        names = list(YOGA_POSES.keys())
-        assert len(names) == len(set(names)), "Duplicate pose names found"
-
     def test_poses_have_descriptions(self):
         for name, pose in YOGA_POSES.items():
             assert len(pose["description"]) > 10, \
                 f"Pose '{name}' description too short"
+
+    def test_names_have_no_emoji(self):
+        for name in YOGA_POSES:
+            assert all(ord(char) < 0x2000 for char in name), name
+
+    def test_short_name_drops_the_sanskrit_part(self):
+        assert short_name("Wojownik II (Virabhadrasana II)") == "Wojownik II"

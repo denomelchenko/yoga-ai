@@ -1,22 +1,31 @@
-import pyttsx3
-import threading
-import queue
-import time
 import logging
+import queue
+import re
+import threading
+import time
+
+import pyttsx3
 
 logger = logging.getLogger(__name__)
 
+# "pl" as a separate token: a plain substring test also matches "com.apple..."
+POLISH_TAG = re.compile(r"(?<![a-z])pl(?![a-z])")
+
+
+def is_polish_voice(voice) -> bool:
+    name = (voice.name or "").lower()
+    if "polish" in name or "polski" in name:
+        return True
+    for tag in [voice.id, *(getattr(voice, "languages", None) or [])]:
+        if isinstance(tag, bytes):
+            tag = tag.decode(errors="ignore")
+        if POLISH_TAG.search(str(tag).lower()):
+            return True
+    return False
+
 
 class VoiceCoach:
-    """
-    Asynchroniczny coach głosowy.
-
-    Użycie:
-        coach = VoiceCoach()
-        coach.say("Wyprostuj kolano")
-        # ... GUI działa normalnie ...
-        coach.stop()
-    """
+    """Speaks tips on a background thread so the GUI never waits for TTS."""
 
     def __init__(self, rate: int = 155, volume: float = 0.9):
         self._queue: queue.Queue = queue.Queue()
@@ -24,7 +33,6 @@ class VoiceCoach:
         self._enabled = True
         self._last_said: dict[str, float] = {}
         self._cooldown_s = 4.0
-        self._voice_name = None
         self._rate = rate
         self._volume = volume
 
@@ -36,36 +44,27 @@ class VoiceCoach:
         return self._enabled
 
     def enable(self):
-        """Włącz odtwarzanie głosowe."""
         self._enabled = True
 
     def disable(self):
-        """Wyłącz odtwarzanie głosowe (wyczyść kolejkę)."""
         self._enabled = False
         self.clear_queue()
 
     def say(self, text: str, force: bool = False):
+        """Queue a message. Tips can flip back and forth between frames, so the
+        same text is skipped during the cooldown unless force is set.
         """
-        Dodaj komunikat do kolejki głosowej.
-        Jeśli force=False, ten sam tekst nie zostanie powtórzony
-        przez cooldown_s sekund (żeby nie krzyczało co klatkę).
-        """
-        if not self._enabled:
-            return
-        if not text or not text.strip():
+        if not self._enabled or not text or not text.strip():
             return
 
         now = time.time()
-        if not force:
-            last = self._last_said.get(text, 0)
-            if now - last < self._cooldown_s:
-                return
+        if not force and now - self._last_said.get(text, 0) < self._cooldown_s:
+            return
 
         self._last_said[text] = now
         self._queue.put(text)
 
     def clear_queue(self):
-        """Wyczyść oczekujące komunikaty (np. przy zmianie pozy)."""
         while not self._queue.empty():
             try:
                 self._queue.get_nowait()
@@ -74,42 +73,27 @@ class VoiceCoach:
         self._last_said.clear()
 
     def stop(self):
-        """Zatrzymaj wątek przy zamknięciu aplikacji. Czeka na zakończenie (max 3s)."""
         self._running = False
-        self._queue.put(None)   # sentinel — odblokuj get()
-        # join so a slow runAndWait() in the worker doesn't get interrupted
-        self._thread.join(timeout=3.0)
+        self._queue.put(None)  # wakes the worker
+        self._thread.join(timeout=3.0)  # let the current sentence finish
         if self._thread.is_alive():
-            logger.warning("Voice worker thread did not exit in time")
-
-    def get_voice_info(self) -> str:
-        """Zwraca informację o używanym głosie."""
-        return self._voice_name or "Domyślny"
+            logger.warning("Voice thread did not exit in time")
 
     def _worker(self):
-        """Wątek roboczy — inicjalizuje pyttsx3 i odtwarza kolejno komunikaty."""
+        # pyttsx3 engines have to be used from the thread that created them
         try:
             engine = pyttsx3.init()
             engine.setProperty("rate", self._rate)
             engine.setProperty("volume", self._volume)
 
             voices = engine.getProperty("voices")
-            polish_found = False
-            for v in voices:
-                if "pl" in v.id.lower() or "polish" in v.name.lower():
-                    engine.setProperty("voice", v.id)
-                    self._voice_name = v.name
-                    polish_found = True
-                    logger.info(f"[Voice] Znaleziono głos polski: {v.name}")
-                    break
-
-            if not polish_found:
-                self._voice_name = voices[0].name if voices else "Domyślny"
-                logger.warning("[Voice] Nie znaleziono głosu polskiego, używam domyślnego")
-
+            polish = next((v for v in voices if is_polish_voice(v)), None)
+            if polish:
+                engine.setProperty("voice", polish.id)
+            else:
+                logger.warning("No Polish voice installed, using the default one")
         except Exception as e:
-            logger.error(f"[Voice] Błąd inicjalizacji TTS: {e}")
-            self._voice_name = None
+            logger.error("TTS init failed: %s", e)
             return
 
         while self._running:
@@ -122,4 +106,4 @@ class VoiceCoach:
             except queue.Empty:
                 continue
             except Exception as e:
-                logger.error(f"[Voice] Błąd TTS: {e}")
+                logger.error("TTS failed: %s", e)
